@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Day & Night Extreme 67</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial Black', sans-serif; touch-action: none; }
+        canvas { display: block; }
+        #ui { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.9); z-index: 10; color: white; text-align: center; }
+        .hidden { opacity: 0; pointer-events: none; }
+        .car-selector { display: flex; gap: 12px; margin-bottom: 25px; }
+        .car-option { width: 45px; height: 75px; border: 3px solid #333; cursor: pointer; border-radius: 10px; position: relative; display: flex; align-items: center; justify-content: center; transition: 0.2s; }
+        .selected { border-color: #00ff00; box-shadow: 0 0 20px #00ff00; transform: scale(1.1); }
+        #stats { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 35px; z-index: 5; background: rgba(0,0,0,0.8); padding: 10px 30px; border-radius: 50px; border: 2px solid #444; }
+        .stat-item { color: #00ff00; font-size: 26px; font-weight: bold; }
+        .coin-text { color: #ffcc00; }
+        button { padding: 18px 45px; font-size: 18px; border: none; border-radius: 50px; background: #00ff00; cursor: pointer; font-weight: 900; text-transform: uppercase; box-shadow: 0 4px 0 #008800; }
+        #reviveBtn { background: #ffcc00; color: #000; margin-top: 15px; }
+    </style>
+</head>
+<body>
+
+<div id="stats">
+    <div class="stat-item" id="score">0</div>
+    <div class="stat-item coin-text" id="coinsUI">💰 0</div>
+</div>
+
+<div id="ui">
+    <h1 id="statusText" style="font-size: 42px; margin-bottom: 15px;">DAY & NIGHT</h1>
+    <div class="car-selector">
+        <div class="car-option selected" data-color="#00a8ff" style="background: #00a8ff;"></div>
+        <div class="car-option" data-color="#ff3f34" style="background: #ff3f34;"></div>
+        <div class="car-option" data-color="#ffdd59" style="background: #ffdd59;"></div>
+        <div class="car-option" data-color="#111111" style="background: #111111;">
+            <div style="width:18px; height:18px; background:white; border-radius:50%; color:black; font-size:10px; font-weight:900; display:flex; align-items:center; justify-content:center;">67</div>
+        </div>
+    </div>
+    <button onclick="startGame()">ПОГНАЛИ!</button>
+    <button id="reviveBtn" onclick="revive()" style="display:none;">РЕПЛЕЙ (10💰)</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const ui = document.getElementById('ui');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let score = 0, coins = 0, gameActive = false, roadOffset = 0;
+let selectedColor = '#00a8ff', isShielded = false, shieldTimer = 0;
+let isGiant = false, giantTimer = 0, giantScale = 1;
+let dayTime = 0, isNight = false;
+
+const roadWidth = canvas.width * 0.85, roadX = (canvas.width - roadWidth) / 2;
+const player = { x: canvas.width/2, y: canvas.height-180, w: 52, h: 95, targetX: 0, targetY: 0 };
+let obstacles = [], pickups = [];
+
+function updateUI() {
+    document.getElementById('score').innerText = score;
+    document.getElementById('coinsUI').innerText = "💰 " + coins;
+    document.getElementById('reviveBtn').style.display = (coins >= 10 && !gameActive) ? "block" : "none";
+}
+
+function startGame() {
+    ui.classList.add('hidden');
+    score = 0; obstacles = []; pickups = []; gameActive = true;
+    player.x = canvas.width/2 - 26; player.y = canvas.height - 180;
+    player.targetX = player.x; player.targetY = player.y;
+    isShielded = false; shieldTimer = 0; isGiant = false; giantScale = 1; dayTime = 0; isNight = false;
+    updateUI();
+}
+
+function revive() {
+
+Даня:
+if (coins >= 10) {
+        coins -= 10; ui.classList.add('hidden'); gameActive = true;
+        obstacles = []; isShielded = true; shieldTimer = 180; updateUI();
+    }
+}
+
+function drawCar(x, y, color, isPlayer = false, isPolice = false, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    let currentW = 52, currentH = 95;
+    
+    if (isPlayer) {
+        let targetScale = isGiant ? (roadWidth / 2.1) / 52 : 1;
+        giantScale += (targetScale - giantScale) * 0.1;
+        currentW *= giantScale; currentH *= giantScale;
+    }
+    
+    ctx.translate(x + 26 - currentW/2, y + 47 - currentH/2);
+    
+    // Ночной свет фар (Прорисовка лучей)
+    if (isNight) {
+        let gradient = ctx.createLinearGradient(0, 0, 0, -150);
+        gradient.addColorStop(0, 'rgba(255,255,255,0.4)');
+        gradient.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(currentW*0.05, -150, currentW*0.3, 150);
+        ctx.fillRect(currentW*0.65, -150, currentW*0.3, 150);
+    }
+
+    // Кузов
+    ctx.shadowColor = 'black'; ctx.shadowBlur = 10;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.roundRect(0, 0, currentW, currentH, 12); ctx.fill();
+    ctx.shadowBlur = 0;
+
+    if (color === '#111111') {
+        ctx.fillStyle = 'white'; ctx.beginPath(); ctx.arc(currentW/2, currentH*0.4, currentW*0.25, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = 'black'; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = `bold ${currentH*0.22}px Arial`; ctx.fillText("67", currentW/2, currentH*0.42);
+    }
+
+    ctx.fillStyle = color === '#111111' ? '#333' : '#111';
+    ctx.fillRect(currentW*0.15, currentH*0.18, currentW*0.7, currentH*0.18);
+    ctx.fillRect(currentW*0.15, currentH*0.65, currentW*0.7, currentH*0.12);
+
+    // Светящиеся фары
+    ctx.shadowBlur = 15; ctx.shadowColor = isPlayer ? '#fff' : (isPolice ? '#fff' : '#ff0000');
+    ctx.fillStyle = ctx.shadowColor;
+    ctx.fillRect(currentW*0.1, 0, currentW*0.25, 5); 
+    ctx.fillRect(currentW*0.65, 0, currentW*0.25, 5);
+
+    if (isPolice) {
+        ctx.fillStyle = (Math.floor(Date.now()/80) % 2 === 0) ? '#ff0000' : '#0044ff';
+        ctx.shadowColor = ctx.fillStyle; ctx.fillRect(currentW*0.2, currentH*0.45, currentW*0.6, currentH*0.1);
+    }
+    
+    if (isPlayer && isShielded && !isGiant) {
+        ctx.strokeStyle = '#00ffff'; ctx.lineWidth = 5; ctx.strokeRect(-8,-8, currentW+16, currentH+16);
+    }
+    ctx.restore();
+}
+
+function update() {
+    if (!gameActive) return;
+    let difficulty = 1 + (score / 200);
+    let currentSpeed = (5 + ((canvas.height - player.y) / 80)) * difficulty;
+    roadOffset += currentSpeed;
+    
+    player.x += (player.targetX - player.x) * 0.18;
+    player.y += (player.targetY - player.y) * 0.18;
+
+    // Цикл дня и ночи
+    dayTime = (score % 60);
+    isNight = dayTime > 30;
+
+    if (shieldTimer > 0) { shieldTimer--; isShielded = true; } else { isShielded = false; }
+    if (giantTimer > 0) giantTimer--; else isGiant = false;
+
+    let hitW = 52 * giantScale;
+    if (player.x + 26 - hitW/2 < roadX || player.x + 26 + hitW/2 > roadX + roadWidth) {
+        if (!isShielded && !isGiant) { gameActive = false; statusText.innerText = "ВЫЛЕТ!"; ui.classList.remove('hidden'); updateUI(); }
+    }
+
+    if (Math.random() < 0.015) pickups.push({ x: roadX + Math.random()*(roadWidth-30), y: -50, type: 'coin' });
+    // СИНЯЯ ШТУКА ТЕПЕРЬ РЕДКАЯ (0.0006)
+    if (Math.random() < 0.0006) pickups.push({ x: roadX + Math.random()*(roadWidth-30), y: -50, type: 'giant' });
+
+    if (Math.random() < 0.012 * difficulty) {
+        const xPos = roadX + Math.random() * (roadWidth - 55);
+        if (obstacles.every(o => Math.abs(o.y - (-100)) > 420 / difficulty)) {
+            const isPol = Math.random() < 0.15;
+            obstacles.push({ x: xPos, y: -150, speed: (isPol ? 8 : 2.5) * difficulty, color: isPol ? '#111' : '#555', isPolice: isPol });
+        }
+    }
+
+    pickups.forEach((p, i) => {
+        p.y += currentSpeed * 0.6;
+
+Даня:
+ctx.fillStyle = p.type === 'coin' ? '#ffcc00' : '#00a8ff';
+        ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI*2); ctx.fill();
+        if (Math.abs(player.x+26-p.x) < 45*giantScale && Math.abs(player.y+47-p.y) < 55*giantScale) {
+            if (p.type === 'coin') coins++; else { isGiant = true; giantTimer = 300; }
+            updateUI(); pickups.splice(i, 1);
+        }
+    });
+
+    obstacles.forEach((obs, i) => {
+        obs.y += obs.speed + (currentSpeed * 0.4);
+        let pW = 52 * giantScale, pH = 95 * giantScale;
+        if (player.x+26-pW/2 < obs.x+42 && player.x+26+pW/2 > obs.x+8 && player.y+47-pH/2 < obs.y+82 && player.y+47+pH/2 > obs.y+8) {
+            if (isGiant) { obstacles.splice(i, 1); score += 2; updateUI(); }
+            else if (!isShielded) { gameActive = false; statusText.innerText = "АВАРИЯ!"; ui.classList.remove('hidden'); updateUI(); }
+        }
+        if (obs.y > canvas.height) { obstacles.splice(i, 1); score++; updateUI(); }
+    });
+}
+
+function draw() {
+    // Фон (День/Ночь)
+    ctx.fillStyle = isNight ? '#0a001a' : '#1e3799';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = isNight ? '#000' : '#111'; ctx.fillRect(roadX-8, 0, roadWidth+16, canvas.height);
+    ctx.fillStyle = isNight ? '#111' : '#222'; ctx.fillRect(roadX, 0, roadWidth, canvas.height);
+
+    ctx.strokeStyle = isNight ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.7)';
+    ctx.lineWidth = 4; ctx.setLineDash([60, 60]); ctx.lineDashOffset = -roadOffset;
+    ctx.beginPath();
+    ctx.moveTo(roadX + roadWidth/3, 0); ctx.lineTo(roadX + roadWidth/3, canvas.height);
+    ctx.moveTo(roadX + (roadWidth/3)*2, 0); ctx.lineTo(roadX + (roadWidth/3)*2, canvas.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    let pAlpha = (isShielded && Math.floor(Date.now()/100)%2==0) ? 0.4 : 1;
+    drawCar(player.x, player.y, selectedColor, true, false, pAlpha);
+    obstacles.forEach(obs => drawCar(obs.x, obs.y, obs.color, false, obs.isPolice));
+    
+    // Ночной фильтр на весь экран
+    if (isNight) {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    update();
+    requestAnimationFrame(draw);
+}
+
+const handleInput = (e) => {
+    const inputX = (e.touches ? e.touches[0].clientX : e.clientX);
+    const inputY = (e.touches ? e.touches[0].clientY : e.clientY);
+    player.targetX = inputX - 26; player.targetY = inputY - 47;
+};
+window.addEventListener('mousemove', (e) => { if(gameActive) handleInput(e) });
+window.addEventListener('touchstart', handleInput);
+window.addEventListener('touchmove', handleInput);
+document.querySelectorAll('.car-option').forEach(opt => opt.onclick = () => {
+    document.querySelectorAll('.car-option').forEach(o => o.classList.remove('selected'));
+    opt.classList.add('selected'); selectedColor = opt.dataset.color;
+});
+draw();
+</script>
+</body>
+</html>
